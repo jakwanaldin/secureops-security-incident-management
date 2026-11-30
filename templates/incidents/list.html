@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Incidents{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">{% if user.is_security_staff %}All incidents{% else %}My incidents{% endif %}</h1>
+  <a class="btn btn-primary" href="{% url 'incidents:create' %}">Report incident</a>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+  <div class="col-md-4">{{ filter_form.q }}</div>
+  <div class="col-md-2">{{ filter_form.status }}</div>
+  <div class="col-md-2">{{ filter_form.severity }}</div>
+  <div class="col-md-2">{{ filter_form.category }}</div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary w-100" type="submit">Filter</button></div>
+</form>
+{% if filter_form.errors %}
+  <div class="alert alert-warning">Some filter values were not valid and were ignored.</div>
+{% endif %}
+
+{% if page.object_list %}
+<div class="table-responsive">
+<table class="table table-hover bg-white">
+  <thead>
+    <tr>
+      <th>Ref</th><th>Title</th><th>Category</th><th>Severity</th><th>Status</th>
+      {% if user.is_security_staff %}<th>Reporter</th><th>Assigned to</th>{% endif %}
+      <th>Reported</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for incident in page.object_list %}
+    <tr>
+      <td><a href="{% url 'incidents:detail' incident.pk %}">{{ incident.reference }}</a></td>
+      <td>{{ incident.title }}</td>
+      <td>{{ incident.get_category_display }}</td>
+      <td><span class="badge sev-{{ incident.severity|lower }}">{{ incident.get_severity_display }}</span></td>
+      <td><span class="badge st-{{ incident.status|lower }}">{{ incident.get_status_display }}</span></td>
+      {% if user.is_security_staff %}
+      <td>{{ incident.reporter.username }}</td>
+      <td>{{ incident.assigned_to.username|default:"Unassigned" }}</td>
+      {% endif %}
+      <td>{{ incident.created_at|date:"d M Y H:i" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if page.has_other_pages %}
+<nav>
+  <ul class="pagination">
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}">Previous</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}">Next</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% else %}
+  <p class="text-muted">No incidents found.</p>
+{% endif %}
+{% endblock %}

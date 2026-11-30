@@ -5,3 +5,17 @@ body {
 .card {
   border-radius: 0.5rem;
 }
+
+.sev-low { background-color: #6c757d; }
+.sev-medium { background-color: #0d6efd; }
+.sev-high { background-color: #fd7e14; }
+.sev-critical { background-color: #dc3545; }
+.st-new { background-color: #6f42c1; }
+.st-under_review { background-color: #0dcaf0; color: #000; }
+.st-in_progress { background-color: #ffc107; color: #000; }
+.st-resolved { background-color: #198754; }
+
+.incident-description {
+  white-space: pre-wrap;
+  word-break: break-word;
+}

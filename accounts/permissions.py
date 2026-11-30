@@ -8,14 +8,13 @@ security_log = logging.getLogger("secureops.security")
 
 
 def role_required(*allowed_roles):
-
-
     def decorator(view_func):
         @wraps(view_func)
         @login_required
         def wrapper(request, *args, **kwargs):
             if request.user.role not in allowed_roles:
                 security_log.warning(
+                    "Access denied: user=%s role=%s path=%s",
                     request.user.username,
                     request.user.role,
                     request.path,

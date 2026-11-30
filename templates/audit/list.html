@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Audit log</h1>
+{% if page.object_list %}
+<div class="table-responsive">
+<table class="table table-sm bg-white">
+  <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Record</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for entry in page.object_list %}
+    <tr>
+      <td>{{ entry.timestamp|date:"d M Y H:i:s" }}</td>
+      <td>{{ entry.actor_username }}</td>
+      <td><code>{{ entry.action }}</code></td>
+      <td>{{ entry.target_type }} {{ entry.target_id|default:"" }}</td>
+      <td>{{ entry.description }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if page.has_other_pages %}
+<nav><ul class="pagination">
+  {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}">Newer</a></li>{% endif %}
+  <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
+  {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}">Older</a></li>{% endif %}
+</ul></nav>
+{% endif %}
+{% else %}
+<p class="text-muted">No audit entries yet.</p>
+{% endif %}
+{% endblock %}

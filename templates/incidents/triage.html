@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Triage {{ incident.reference }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <p class="text-muted mb-1">{{ incident.reference }} reported by {{ incident.reporter.username }}</p>
+    <h1 class="h3 mb-3">Triage: {{ incident.title }}</h1>
+    <div class="card"><div class="card-body">
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+        {% for field in form %}{% include "incidents/_field.html" %}{% endfor %}
+        <button type="submit" class="btn btn-primary">Save changes</button>
+        <a class="btn btn-link" href="{% url 'incidents:detail' incident.pk %}">Cancel</a>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

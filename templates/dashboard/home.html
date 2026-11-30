@@ -1,29 +1,44 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Welcome, {{ user.username }}</h1>
-<p class="text-muted">Your role: <strong>{{ user.get_role_display }}</strong></p>
+<h1 class="h3 mb-1">Welcome, {{ user.username }}</h1>
+<p class="text-muted">Your role: <strong>{{ user.get_role_display }}</strong>.
+  {% if user.is_security_staff %}You can see all incidents.{% else %}You can see the incidents you reported.{% endif %}</p>
 
-<div class="row g-3">
-  <div class="col-md-4">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6">Security incidents</h2>
-      <p class="mb-0 text-muted">Coming in stage 2.</p>
-    </div></div>
-  </div>
-  <div class="col-md-4">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6">Access requests</h2>
-      <p class="mb-0 text-muted">Coming in stage 3.</p>
-    </div></div>
-  </div>
-  {% if user.is_app_admin %}
-  <div class="col-md-4">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6">User management</h2>
-      <p class="mb-0 text-muted">Admin only. Coming in stage 3.</p>
-    </div></div>
-  </div>
-  {% endif %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
+    <div class="display-6">{{ stats.total }}</div><div class="text-muted">Total incidents</div>
+  </div></div></div>
+  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
+    <div class="display-6">{{ stats.open }}</div><div class="text-muted">Open</div>
+  </div></div></div>
+  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
+    <div class="display-6 text-danger">{{ stats.critical }}</div><div class="text-muted">Open critical</div>
+  </div></div></div>
+  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
+    <div class="display-6 text-success">{{ stats.resolved }}</div><div class="text-muted">Resolved</div>
+  </div></div></div>
 </div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h2 class="h5 mb-0">Recent incidents</h2>
+  <a class="btn btn-primary btn-sm" href="{% url 'incidents:create' %}">Report incident</a>
+</div>
+{% if recent %}
+<ul class="list-group">
+  {% for incident in recent %}
+  <li class="list-group-item d-flex justify-content-between align-items-center">
+    <span><a href="{% url 'incidents:detail' incident.pk %}">{{ incident.reference }}</a> {{ incident.title }}</span>
+    <span>
+      <span class="badge sev-{{ incident.severity|lower }}">{{ incident.get_severity_display }}</span>
+      <span class="badge st-{{ incident.status|lower }}">{{ incident.get_status_display }}</span>
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-muted">No incidents yet.</p>
+{% endif %}
+
+<p class="text-muted mt-4 small">Access requests arrive in stage 3.</p>
 {% endblock %}

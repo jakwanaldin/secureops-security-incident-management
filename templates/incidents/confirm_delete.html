@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ incident.reference }}{% endblock %}
+{% block content %}
+<h1 class="h3">Delete {{ incident.reference }}?</h1>
+<p>"{{ incident.title }}" will be removed permanently. The deletion is recorded in the audit log.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-danger">Yes, delete</button>
+  <a class="btn btn-link" href="{% url 'incidents:detail' incident.pk %}">Cancel</a>
+</form>
+{% endblock %}
