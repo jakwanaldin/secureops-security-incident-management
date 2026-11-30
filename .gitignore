@@ -1,17 +1,14 @@
-# Python
 __pycache__/
 *.py[cod]
 venv/
 .venv/
 
-# Secrets and local data: never commit these
 .env
 db.sqlite3
 *.sqlite3
 logs/
 staticfiles/
 
-# Editors / OS
 .vscode/
 .idea/
 .DS_Store
