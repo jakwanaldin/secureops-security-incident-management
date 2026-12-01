@@ -7,10 +7,10 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from accounts.permissions import security_staff_required
-from audit.models import record
+from audit.models import AuditLog, record
 
 from .access import get_incident_for_user, incidents_visible_to
-from .forms import IncidentFilterForm, IncidentReportForm, IncidentTriageForm
+from .forms import IncidentFilterForm, IncidentNoteForm, IncidentReportForm, IncidentTriageForm
 from .models import Incident
 
 
@@ -26,6 +26,8 @@ def incident_list(request):
         for field in ("status", "severity", "category"):
             if data[field]:
                 incidents = incidents.filter(**{field: data[field]})
+        if data["unassigned"]:
+            incidents = incidents.filter(assigned_to__isnull=True).exclude(status=Incident.Status.RESOLVED)
 
     page = Paginator(incidents, 15).get_page(request.GET.get("page"))
     return render(request, "incidents/list.html", {"page": page, "filter_form": filter_form})
@@ -48,15 +50,50 @@ def incident_create(request):
 @login_required
 def incident_detail(request, pk):
     incident = get_incident_for_user(request.user, pk)
-    return render(
-        request,
-        "incidents/detail.html",
-        {
-            "incident": incident,
-            "can_edit": can_reporter_edit(request.user, incident),
-            "can_delete": can_delete(request.user, incident),
-        },
-    )
+    return render(request, "incidents/detail.html", detail_context(request.user, incident, IncidentNoteForm()))
+
+
+@login_required
+@require_http_methods(["POST"])
+def incident_add_note(request, pk):
+    incident = get_incident_for_user(request.user, pk)
+    form = IncidentNoteForm(request.POST)
+    if form.is_valid():
+        note = form.save(commit=False)
+        note.incident = incident
+        note.author = request.user
+        note.save()
+        record(request.user, "INCIDENT_NOTE_ADDED", incident, f"Note added to {incident.reference}")
+        messages.success(request, "Note added.")
+        return redirect("incidents:detail", pk=incident.pk)
+    return render(request, "incidents/detail.html", detail_context(request.user, incident, form))
+
+
+def detail_context(user, incident, note_form):
+    timeline = [
+        {"kind": "note", "when": n.created_at, "who": n.author.username, "text": n.body}
+        for n in incident.notes.select_related("author")
+    ]
+    events = AuditLog.objects.filter(target_type="Incident", target_id=incident.pk).exclude(action="INCIDENT_NOTE_ADDED")
+    timeline += [
+        {"kind": "event", "when": e.timestamp, "who": e.actor_username, "text": e.description, "action": e.action}
+        for e in events
+    ]
+    timeline.sort(key=lambda item: item["when"])
+    steps = [value for value, _ in Incident.Status.choices]
+    current = steps.index(incident.status)
+    progress = [
+        {"label": label, "state": "done" if i < current else "current" if i == current else "todo", "number": i + 1}
+        for i, (_, label) in enumerate(Incident.Status.choices)
+    ]
+    return {
+        "incident": incident,
+        "can_edit": can_reporter_edit(user, incident),
+        "can_delete": can_delete(user, incident),
+        "timeline": timeline,
+        "progress": progress,
+        "note_form": note_form,
+    }
 
 
 @login_required
@@ -79,7 +116,7 @@ def incident_edit(request, pk):
 @require_http_methods(["GET", "POST"])
 def incident_triage(request, pk):
     incident = get_incident_for_user(request.user, pk)
-    before = {f: getattr(incident, f) for f in ("status", "severity", "category", "assigned_to_id")}
+    before = {f: getattr(incident, f) for f in ("status", "severity", "category", "assigned_to")}
 
     form = IncidentTriageForm(request.POST or None, instance=incident)
     if request.method == "POST" and form.is_valid():
@@ -87,8 +124,9 @@ def incident_triage(request, pk):
         for field, old in before.items():
             new = getattr(incident, field)
             if old != new:
-                name = field.replace("_id", "")
-                record(request.user, f"INCIDENT_{name.upper()}_CHANGED", incident, f"{name}: {old} -> {new}")
+                old_text = getattr(old, "username", old) or "Unassigned"
+                new_text = getattr(new, "username", new) or "Unassigned"
+                record(request.user, f"INCIDENT_{field.upper()}_CHANGED", incident, f"{field}: {old_text} -> {new_text}")
         messages.success(request, f"{incident.reference} updated.")
         return redirect("incidents:detail", pk=incident.pk)
     return render(request, "incidents/triage.html", {"form": form, "incident": incident})

@@ -6,6 +6,8 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("incidents/", include("incidents.urls")),
+    path("access-requests/", include("access_requests.urls")),
+    path("users/", include("accounts.urls")),
     path("audit/", include("audit.urls")),
     path("django-admin/", admin.site.urls),
     path("", include("dashboard.urls")),

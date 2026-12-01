@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Not found{% endblock %}
+{% block page_title %}404: Not found{% endblock %}
+{% block page_subtitle %}This page does not exist, or you are not allowed to see it.{% endblock %}
 {% block content %}
-<h1 class="h3">404: Page not found</h1>
-<p>The page you asked for does not exist, or you are not allowed to see it.</p>
-<a href="{% url 'dashboard:home' %}">Back to dashboard</a>
+<div class="panel col-xl-6"><a href="{% url 'dashboard:home' %}">Back to dashboard</a></div>
 {% endblock %}
+{% block anonymous_content %}<div class="auth-wrap"><div class="panel">404: Page not found. <a href="{% url 'login' %}">Sign in</a></div></div>{% endblock %}

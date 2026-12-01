@@ -1,44 +1,170 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
+{% block page_title %}{% if user.is_security_staff %}Incident Operations{% else %}My Security Overview{% endif %}{% endblock %}
+{% block page_subtitle %}{% if user.is_security_staff %}Monitor, triage and resolve reported incidents.{% else %}Track the incidents and access requests you submitted.{% endif %}{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-primary" href="{% url 'incidents:create' %}">{% include "icons/plus.svg" %} Report incident</a>
+{% endblock %}
+
 {% block content %}
-<h1 class="h3 mb-1">Welcome, {{ user.username }}</h1>
-<p class="text-muted">Your role: <strong>{{ user.get_role_display }}</strong>.
-  {% if user.is_security_staff %}You can see all incidents.{% else %}You can see the incidents you reported.{% endif %}</p>
-
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
-    <div class="display-6">{{ stats.total }}</div><div class="text-muted">Total incidents</div>
-  </div></div></div>
-  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
-    <div class="display-6">{{ stats.open }}</div><div class="text-muted">Open</div>
-  </div></div></div>
-  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
-    <div class="display-6 text-danger">{{ stats.critical }}</div><div class="text-muted">Open critical</div>
-  </div></div></div>
-  <div class="col-6 col-md-3"><div class="card text-center"><div class="card-body">
-    <div class="display-6 text-success">{{ stats.resolved }}</div><div class="text-muted">Resolved</div>
-  </div></div></div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">
+    <div class="panel kpi kpi-accent">
+      <div class="kpi-label">{% include "icons/activity.svg" %} Open incidents</div>
+      <div class="kpi-value">{{ stats.open }}</div>
+      <div class="kpi-note">of {{ stats.total }} total</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="panel kpi kpi-critical">
+      <div class="kpi-label">{% include "icons/alert.svg" %} Critical (open)</div>
+      <div class="kpi-value">{{ stats.critical }}</div>
+      <div class="kpi-note">need immediate action</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="panel kpi kpi-ok">
+      <div class="kpi-label">{% include "icons/check.svg" %} Resolved</div>
+      <div class="kpi-value">{{ stats.resolved }}</div>
+      <div class="kpi-note">closed with notes</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="panel kpi kpi-warn">
+      <div class="kpi-label">{% include "icons/key.svg" %} Pending access requests</div>
+      <div class="kpi-value">{{ stats.pending_requests }}</div>
+      <div class="kpi-note">{% if user.is_security_staff %}awaiting review{% else %}waiting for a decision{% endif %}</div>
+    </div>
+  </div>
 </div>
 
-<div class="d-flex justify-content-between align-items-center mb-2">
-  <h2 class="h5 mb-0">Recent incidents</h2>
-  <a class="btn btn-primary btn-sm" href="{% url 'incidents:create' %}">Report incident</a>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="panel h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <h2 class="panel-title">Recent incidents</h2>
+          <p class="panel-subtitle">{% if user.is_security_staff %}Latest reports across the organisation{% else %}Your latest reports{% endif %}</p>
+        </div>
+        <a class="small" href="{% url 'incidents:list' %}">View all</a>
+      </div>
+      {% if recent %}
+      <div class="table-responsive">
+        <table class="table table-dark-soc table-hover">
+          <thead><tr>
+            <th>ID</th><th>Title</th>
+            {% if user.is_security_staff %}<th>Assigned to</th>{% endif %}
+            <th>Severity</th><th>Status</th><th>Reported</th>
+          </tr></thead>
+          <tbody>
+          {% for incident in recent %}
+            <tr>
+              <td><a class="mono" href="{% url 'incidents:detail' incident.pk %}">{{ incident.reference }}</a></td>
+              <td>{{ incident.title|truncatechars:48 }}</td>
+              {% if user.is_security_staff %}
+              <td>{% if incident.assigned_to %}<span class="person"><span class="avatar avatar-sm">{{ incident.assigned_to.username|slice:":2" }}</span>{{ incident.assigned_to.username }}</span>{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>
+              {% endif %}
+              <td><span class="badge-soft sev-{{ incident.severity|lower }}">{{ incident.get_severity_display }}</span></td>
+              <td><span class="badge-soft st-{{ incident.status|lower }}">{{ incident.get_status_display }}</span></td>
+              <td class="text-muted small">{{ incident.created_at|date:"d M H:i" }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="text-muted mb-0">No incidents yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="panel mb-3">
+      <h2 class="panel-title">Open incidents by severity</h2>
+      <p class="panel-subtitle">{{ stats.unassigned }} open incident{{ stats.unassigned|pluralize }} unassigned</p>
+      {% for row in severity_breakdown %}
+        <div class="sev-row">
+          <span class="badge-soft sev-{{ row.value|lower }}">{{ row.label }}</span>
+          <progress class="bar-{{ row.value|lower }}" max="100" value="{{ row.percent }}">{{ row.percent }}%</progress>
+          <span class="text-end">{{ row.count }}</span>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if user.is_security_staff %}
+    <div class="panel">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <h2 class="panel-title">Access review queue</h2>
+          <p class="panel-subtitle">Pending requests you can decide</p>
+        </div>
+        <a class="small" href="{% url 'access_requests:list' %}?status=PENDING">View all</a>
+      </div>
+      {% if pending_queue %}
+      <ul class="feed">
+        {% for req in pending_queue %}
+        <li>
+          <span class="feed-dot">{% include "icons/key.svg" %}</span>
+          <div>
+            <a href="{% url 'access_requests:detail' req.pk %}" class="mono">{{ req.reference }}</a>
+            {{ req.resource|truncatechars:30 }}
+            <div class="feed-time">{{ req.requester.username }} · {{ req.get_access_level_display }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="text-muted mb-0 small">Nothing waiting for review.</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="panel">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <h2 class="panel-title">My access requests</h2>
+          <p class="panel-subtitle">Latest decisions</p>
+        </div>
+        <a class="small" href="{% url 'access_requests:create' %}">New request</a>
+      </div>
+      {% if my_requests %}
+      <ul class="feed">
+        {% for req in my_requests %}
+        <li>
+          <span class="feed-dot">{% include "icons/key.svg" %}</span>
+          <div class="flex-grow-1">
+            <a href="{% url 'access_requests:detail' req.pk %}" class="mono">{{ req.reference }}</a>
+            {{ req.resource|truncatechars:26 }}
+            <div class="feed-time">{{ req.created_at|date:"d M Y" }}</div>
+          </div>
+          <span class="badge-soft rq-{{ req.status|lower }} align-self-start">{{ req.get_status_display }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="text-muted mb-0 small">You have not requested any access yet.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
 </div>
-{% if recent %}
-<ul class="list-group">
-  {% for incident in recent %}
-  <li class="list-group-item d-flex justify-content-between align-items-center">
-    <span><a href="{% url 'incidents:detail' incident.pk %}">{{ incident.reference }}</a> {{ incident.title }}</span>
-    <span>
-      <span class="badge sev-{{ incident.severity|lower }}">{{ incident.get_severity_display }}</span>
-      <span class="badge st-{{ incident.status|lower }}">{{ incident.get_status_display }}</span>
-    </span>
-  </li>
-  {% endfor %}
-</ul>
-{% else %}
-<p class="text-muted">No incidents yet.</p>
+
+{% if activity %}
+<div class="panel mt-3">
+  <h2 class="panel-title">Live activity</h2>
+  <p class="panel-subtitle">Latest actions from the audit log</p>
+  <ul class="feed">
+    {% for entry in activity %}
+    <li>
+      <span class="feed-dot">{% include "icons/activity.svg" %}</span>
+      <div class="flex-grow-1">
+        <span class="fw-semibold">{{ entry.actor_username }}</span>
+        <span class="mono text-muted">{{ entry.action }}</span>
+        <div>{{ entry.description }}</div>
+      </div>
+      <span class="feed-time">{{ entry.timestamp|date:"d M H:i" }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
 {% endif %}
-
-<p class="text-muted mt-4 small">Access requests arrive in stage 3.</p>
 {% endblock %}

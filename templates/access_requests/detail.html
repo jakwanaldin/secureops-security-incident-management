@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ req.reference }}{% endblock %}
+{% block page_title %}{{ req.resource }}{% endblock %}
+{% block page_subtitle %}<span class="mono">{{ req.reference }}</span> · {{ req.get_access_level_display }} · requested by {{ req.requester.username }}{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="panel mb-3">
+      <h2 class="panel-title">Reason</h2>
+      <p class="panel-subtitle">Submitted {{ req.created_at|date:"d M Y H:i" }}</p>
+      <p class="pre-wrap mb-0">{{ req.reason }}</p>
+    </div>
+
+    {% if req.reviewed_at %}
+    <div class="panel mb-3">
+      <h2 class="panel-title">Decision</h2>
+      <p class="panel-subtitle">{{ req.get_status_display }} by {{ req.reviewer.username|default:"a former user" }} on {{ req.reviewed_at|date:"d M Y H:i" }}</p>
+      <p class="pre-wrap mb-0">{{ req.review_comment|default:"No comment given." }}</p>
+    </div>
+    {% endif %}
+
+    {% if can_review %}
+    <div class="panel">
+      <h2 class="panel-title">Review this request</h2>
+      <p class="panel-subtitle">Approval is recorded in SecureOps only. No account is provisioned automatically.</p>
+      <form method="post" action="{% url 'access_requests:review' req.pk %}" novalidate>
+        {% csrf_token %}
+        {% for error in review_form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+        {% for radio in review_form.decision %}
+          <label class="decision-option">{{ radio.tag }} {{ radio.choice_label }}</label>
+        {% endfor %}
+        {% for error in review_form.decision.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+        {% with field=review_form.comment %}{% include "incidents/_field.html" %}{% endwith %}
+        <button type="submit" class="btn btn-primary">Save decision</button>
+      </form>
+    </div>
+    {% elif user.is_security_staff and is_own_request and req.is_pending %}
+    <div class="alert alert-warning">This is your own request, so another analyst or administrator has to review it (separation of duties).</div>
+    {% endif %}
+  </div>
+
+  <div class="col-xl-4">
+    <div class="panel">
+      <h2 class="panel-title mb-3">Request details</h2>
+      <dl class="detail-list mb-0">
+        <dt>Status</dt><dd><span class="badge-soft rq-{{ req.status|lower }}">{{ req.get_status_display }}</span></dd>
+        <dt>Resource</dt><dd>{{ req.resource }}</dd>
+        <dt>Access level</dt><dd>{{ req.get_access_level_display }}</dd>
+        <dt>Requester</dt><dd><span class="person"><span class="avatar avatar-sm">{{ req.requester.username|slice:":2" }}</span>{{ req.requester.username }}</span></dd>
+        <dt>Reviewer</dt><dd class="mb-0">{{ req.reviewer.username|default:"Not reviewed yet" }}</dd>
+      </dl>
+    </div>
+    <a class="d-inline-block mt-3 small" href="{% url 'access_requests:list' %}">Back to access requests</a>
+  </div>
+</div>
+{% endblock %}

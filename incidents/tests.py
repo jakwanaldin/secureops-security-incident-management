@@ -212,3 +212,122 @@ class IncidentInjectionTests(IncidentTestBase):
             response = self.client.post(reverse("incidents:create"), data)
             self.assertEqual(response.status_code, 200)
         self.assertEqual(Incident.objects.count(), before)
+
+
+class IncidentNoteTests(IncidentTestBase):
+    def test_reporter_and_analyst_can_add_notes(self):
+        for user in (self.emp1, self.analyst):
+            self.login(user)
+            self.client.post(reverse("incidents:add_note", args=[self.incident.pk]), {"body": f"Update from {user}"})
+        self.assertEqual(self.incident.notes.count(), 2)
+        response = self.client.get(reverse("incidents:detail", args=[self.incident.pk]))
+        self.assertContains(response, "Update from employee1")
+
+    def test_other_employee_cannot_add_note(self):
+        self.login(self.emp2)
+        response = self.client.post(reverse("incidents:add_note", args=[self.incident.pk]), {"body": "sneaky"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.incident.notes.count(), 0)
+
+    def test_note_xss_is_escaped(self):
+        self.login(self.emp1)
+        self.client.post(reverse("incidents:add_note", args=[self.incident.pk]),
+                         {"body": "<img src=x onerror=alert(1)>"})
+        response = self.client.get(reverse("incidents:detail", args=[self.incident.pk]))
+        self.assertNotContains(response, "<img src=x onerror=alert(1)>")
+        self.assertContains(response, "&lt;img src=x onerror=alert(1)&gt;")
+
+
+class DashboardTests(IncidentTestBase):
+    def test_employee_dashboard_counts_only_own_incidents(self):
+        Incident.objects.create(title="Critical for employee2", description="Ransomware on laptop.",
+                                category=Incident.Category.MALWARE, severity=Incident.Severity.CRITICAL,
+                                reporter=self.emp2)
+        self.login(self.emp1)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(response.context["stats"]["total"], 1)
+        self.assertEqual(response.context["stats"]["critical"], 0)
+        self.assertNotContains(response, "Critical for employee2")
+        self.assertNotIn("activity", response.context)
+
+    def test_analyst_dashboard_shows_everything(self):
+        Incident.objects.create(title="Critical for employee2", description="Ransomware on laptop.",
+                                category=Incident.Category.MALWARE, severity=Incident.Severity.CRITICAL,
+                                reporter=self.emp2)
+        self.login(self.analyst)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(response.context["stats"]["total"], 2)
+        self.assertEqual(response.context["stats"]["critical"], 1)
+
+
+class OtherCategoryTests(IncidentTestBase):
+    def test_other_needs_a_typed_category(self):
+        self.login(self.emp1)
+        before = Incident.objects.count()
+        response = self.client.post(reverse("incidents:create"), self.valid_data(category="OTHER", other_category=""))
+        self.assertContains(response, "Type the category when you choose Other.")
+        self.assertEqual(Incident.objects.count(), before)
+
+    def test_other_category_is_saved_and_shown(self):
+        self.login(self.emp1)
+        self.client.post(reverse("incidents:create"),
+                         self.valid_data(category="OTHER", other_category="Suspicious phone call"))
+        incident = Incident.objects.latest("id")
+        self.assertEqual(incident.other_category, "Suspicious phone call")
+        response = self.client.get(reverse("incidents:detail", args=[incident.pk]))
+        self.assertContains(response, "Other: Suspicious phone call")
+
+    def test_other_category_ignored_for_normal_categories(self):
+        self.login(self.emp1)
+        self.client.post(reverse("incidents:create"),
+                         self.valid_data(category="PHISHING", other_category="should be dropped"))
+        self.assertEqual(Incident.objects.latest("id").other_category, "")
+
+    def test_other_category_length_and_xss(self):
+        self.login(self.emp1)
+        before = Incident.objects.count()
+        self.client.post(reverse("incidents:create"), self.valid_data(category="OTHER", other_category="x" * 61))
+        self.assertEqual(Incident.objects.count(), before)
+        self.client.post(reverse("incidents:create"),
+                         self.valid_data(category="OTHER", other_category="<script>alert(1)</script>"))
+        response = self.client.get(reverse("incidents:detail", args=[Incident.objects.latest("id").pk]))
+        self.assertNotContains(response, "<script>alert(1)</script>")
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+
+
+class UnassignedNoticeTests(IncidentTestBase):
+    def test_analyst_sees_unassigned_count_and_notice(self):
+        self.login(self.analyst)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(response.context["unassigned_count"], 1)
+        self.assertContains(response, "1 incident waiting for an analyst.")
+
+    def test_count_drops_after_assignment(self):
+        self.incident.assigned_to = self.analyst
+        self.incident.save()
+        self.login(self.analyst)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(response.context["unassigned_count"], 0)
+        self.assertNotContains(response, "waiting for an analyst")
+
+    def test_employee_gets_no_notice(self):
+        self.login(self.emp1)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertNotIn("unassigned_count", response.context)
+        self.assertNotContains(response, "waiting for an analyst")
+
+    def test_unassigned_filter(self):
+        Incident.objects.create(title="Already assigned one", description="Handled by analyst.",
+                                category=Incident.Category.OTHER, reporter=self.emp2, assigned_to=self.analyst)
+        self.login(self.analyst)
+        response = self.client.get(reverse("incidents:list"), {"unassigned": "on"})
+        self.assertContains(response, "Phishing email received")
+        self.assertNotContains(response, "Already assigned one")
+
+
+class ActivityFeedTests(IncidentTestBase):
+    def test_only_admin_sees_activity_feed(self):
+        self.login(self.analyst)
+        self.assertNotIn("activity", self.client.get(reverse("dashboard:home")).context)
+        self.login(self.admin)
+        self.assertIn("activity", self.client.get(reverse("dashboard:home")).context)

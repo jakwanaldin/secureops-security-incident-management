@@ -10,7 +10,6 @@ PASSWORD = "Correct-Horse-Battery-42"
 
 
 class AuthenticationTests(TestCase):
-
     def setUp(self):
         self.user = User.objects.create_user("alice", password=PASSWORD)
 
@@ -72,7 +71,6 @@ class SecurityHeaderTests(TestCase):
 
 @override_settings(ROOT_URLCONF="config.urls")
 class RoleDecoratorTests(TestCase):
-
     def setUp(self):
         self.factory = RequestFactory()
         self.employee = User.objects.create_user("emp", password=PASSWORD)
@@ -104,3 +102,63 @@ class RoleDecoratorTests(TestCase):
     def test_admin_allowed_everywhere(self):
         self.assertEqual(self.call(self.staff_view, self.admin).status_code, 200)
         self.assertEqual(self.call(self.admin_view, self.admin).status_code, 200)
+
+
+class UserManagementTests(TestCase):
+    def setUp(self):
+        self.employee = User.objects.create_user("emp", password=PASSWORD)
+        self.analyst = User.objects.create_user("ana", password=PASSWORD, role=User.Role.ANALYST)
+        self.admin = User.objects.create_user("adm", password=PASSWORD, role=User.Role.ADMIN)
+
+    def test_only_admin_can_open_user_management(self):
+        for user, expected in [(self.employee, 403), (self.analyst, 403), (self.admin, 200)]:
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, expected)
+
+    def test_employee_cannot_promote_themselves(self):
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse("accounts:user_edit", args=[self.employee.pk]),
+                                    {"role": "ADMIN", "is_active": "on"})
+        self.assertEqual(response.status_code, 403)
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.role, User.Role.EMPLOYEE)
+
+    def test_admin_changes_role_and_it_is_audited(self):
+        from audit.models import AuditLog
+
+        self.client.force_login(self.admin)
+        self.client.post(reverse("accounts:user_edit", args=[self.employee.pk]), {"role": "ANALYST", "is_active": "on"})
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.role, User.Role.ANALYST)
+        self.assertTrue(AuditLog.objects.filter(action="USER_ROLE_CHANGED", target_id=self.employee.pk).exists())
+
+    def test_admin_cannot_demote_or_disable_self(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("accounts:user_edit", args=[self.admin.pk]), {"role": "EMPLOYEE", "is_active": "on"})
+        self.client.post(reverse("accounts:user_edit", args=[self.admin.pk]), {"role": "ADMIN"})
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.role, User.Role.ADMIN)
+        self.assertTrue(self.admin.is_active)
+
+    def test_weak_password_rejected_on_create(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("accounts:user_create"), {
+            "username": "newuser", "role": "EMPLOYEE", "password1": "password123", "password2": "password123",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username="newuser").exists())
+
+    def test_admin_creates_user_with_hashed_password(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("accounts:user_create"), {
+            "username": "newuser", "role": "ANALYST", "password1": PASSWORD, "password2": PASSWORD,
+        })
+        user = User.objects.get(username="newuser")
+        self.assertEqual(user.role, User.Role.ANALYST)
+        self.assertTrue(user.password.startswith("pbkdf2_sha256$"))
+
+    def test_disabled_user_cannot_log_in(self):
+        self.employee.is_active = False
+        self.employee.save()
+        response = self.client.post(reverse("login"), {"username": "emp", "password": PASSWORD})
+        self.assertContains(response, "Invalid username or password.")

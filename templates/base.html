@@ -1,5 +1,5 @@
 {% load static %}<!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,42 +8,84 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
-  <div class="container">
-    <a class="navbar-brand" href="{% url 'dashboard:home' %}">SecureOps</a>
-    {% if user.is_authenticated %}
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
-            aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-    <div class="collapse navbar-collapse" id="mainNav">
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item"><a class="nav-link" href="{% url 'dashboard:home' %}">Dashboard</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'incidents:list' %}">Incidents</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'incidents:create' %}">Report incident</a></li>
-        {% if user.is_app_admin %}
-        <li class="nav-item"><a class="nav-link" href="{% url 'audit:list' %}">Audit log</a></li>
-        {% endif %}
-      </ul>
-      <span class="navbar-text me-3">{{ user.username }} ({{ user.get_role_display }})</span>
-      <form method="post" action="{% url 'logout' %}" class="d-inline">
+{% if user.is_authenticated %}
+{% with ns=request.resolver_match.namespace url_name=request.resolver_match.url_name %}
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="{% url 'dashboard:home' %}">
+      <span class="brand-mark">{% include "icons/shield.svg" %}</span>
+      SecureOps
+    </a>
+
+    <div class="nav-section">Operations</div>
+    <a class="side-link {% if ns == 'dashboard' %}active{% endif %}" href="{% url 'dashboard:home' %}">
+      {% include "icons/grid.svg" %}<span>Dashboard</span></a>
+    <a class="side-link {% if ns == 'incidents' and url_name != 'create' %}active{% endif %}" href="{% url 'incidents:list' %}">
+      {% include "icons/alert.svg" %}<span>{% if user.is_security_staff %}Incidents{% else %}My incidents{% endif %}</span>{% if unassigned_count %}<span class="count-badge" title="Unassigned incidents">{{ unassigned_count }}</span>{% endif %}</a>
+    <a class="side-link {% if ns == 'incidents' and url_name == 'create' %}active{% endif %}" href="{% url 'incidents:create' %}">
+      {% include "icons/plus.svg" %}<span>Report incident</span></a>
+    <a class="side-link {% if ns == 'access_requests' %}active{% endif %}" href="{% url 'access_requests:list' %}">
+      {% include "icons/key.svg" %}<span>Access requests</span></a>
+
+    {% if user.is_app_admin %}
+    <div class="nav-section">Administration</div>
+    <a class="side-link {% if ns == 'accounts' %}active{% endif %}" href="{% url 'accounts:user_list' %}">
+      {% include "icons/users.svg" %}<span>Users &amp; roles</span></a>
+    <a class="side-link {% if ns == 'audit' %}active{% endif %}" href="{% url 'audit:list' %}">
+      {% include "icons/list.svg" %}<span>Audit log</span></a>
+    {% endif %}
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <span class="avatar">{{ user.username|slice:":2" }}</span>
+        <div class="user-meta">
+          <div class="fw-semibold small">{{ user.username }}</div>
+          <div class="text-muted small">{{ user.get_role_display }}</div>
+        </div>
+      </div>
+      <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
+        <button type="submit" class="btn-logout">{% include "icons/logout.svg" %}<span>Log out</span></button>
       </form>
     </div>
-    {% endif %}
-  </div>
-</nav>
+  </aside>
 
-<main class="container">
-  {% if messages %}
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 class="page-title">{% block page_title %}{% endblock %}</h1>
+        <p class="page-subtitle">{% block page_subtitle %}{% endblock %}</p>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <form class="top-search" method="get" action="{% url 'incidents:list' %}" role="search">
+          {% include "icons/search.svg" %}
+          <input type="search" name="q" maxlength="100" placeholder="Search incidents" aria-label="Search incidents">
+        </form>
+        {% block page_actions %}{% endblock %}
+      </div>
+    </header>
+
+    {% if unassigned_count %}
+      <div class="notice">
+        {% include "icons/alert.svg" %}
+        <span>{{ unassigned_count }} incident{{ unassigned_count|pluralize }} waiting for an analyst.</span>
+        <a href="{% url 'incidents:list' %}?unassigned=on">Assign now</a>
+      </div>
+    {% endif %}
+
     {% for message in messages %}
       <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}">{{ message }}</div>
     {% endfor %}
-  {% endif %}
-  {% block content %}{% endblock %}
-</main>
+
+    {% block content %}{% endblock %}
+  </div>
+</div>
+{% endwith %}
+{% else %}
+  {% block anonymous_content %}{% endblock %}
+{% endif %}
 
 <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

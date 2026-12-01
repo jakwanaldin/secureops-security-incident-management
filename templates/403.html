@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Access denied{% endblock %}
+{% block page_title %}403: Access denied{% endblock %}
+{% block page_subtitle %}Your role does not allow this action. The attempt has been logged.{% endblock %}
 {% block content %}
-<h1 class="h3">403: Access denied</h1>
-<p>You do not have permission to view this page.</p>
-<a href="{% url 'dashboard:home' %}">Back to dashboard</a>
+<div class="panel col-xl-6"><a href="{% url 'dashboard:home' %}">Back to dashboard</a></div>
 {% endblock %}
+{% block anonymous_content %}<div class="auth-wrap"><div class="panel">403: Access denied. <a href="{% url 'login' %}">Sign in</a></div></div>{% endblock %}

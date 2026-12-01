@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block page_title %}{{ heading }}{% endblock %}
+{% block page_subtitle %}{% if target %}Change the role or disable the account. Passwords are never shown.{% else %}The password must be at least 12 characters and not a common password.{% endif %}{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-xl-6">
+    <div class="panel">
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+        {% for field in form %}{% include "incidents/_field.html" %}{% endfor %}
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a class="btn btn-link" href="{% url 'accounts:user_list' %}">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Users &amp; roles{% endblock %}
+{% block page_title %}Users &amp; Roles{% endblock %}
+{% block page_subtitle %}Administrator only. Role changes are recorded in the audit log.{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-primary" href="{% url 'accounts:user_create' %}">{% include "icons/plus.svg" %} Create user</a>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <div class="table-responsive">
+  <table class="table table-dark-soc table-hover">
+    <thead><tr><th>User</th><th>Name</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+    <tbody>
+    {% for u in page.object_list %}
+      <tr>
+        <td><span class="person"><span class="avatar avatar-sm">{{ u.username|slice:":2" }}</span>{{ u.username }}</span></td>
+        <td>{{ u.get_full_name|default:"-" }}</td>
+        <td><span class="badge-soft role-{{ u.role|lower }}">{{ u.get_role_display }}</span></td>
+        <td>{% if u.is_active %}<span class="badge-soft rq-approved">Active</span>{% else %}<span class="badge-soft rq-rejected">Disabled</span>{% endif %}</td>
+        <td class="text-muted small">{{ u.last_login|date:"d M Y H:i"|default:"Never" }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-ghost" href="{% url 'accounts:user_edit' u.pk %}">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if page.has_other_pages %}
+  <nav class="mt-3"><ul class="pagination pagination-sm mb-0">
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}">Previous</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}">Next</a></li>{% endif %}
+  </ul></nav>
+  {% endif %}
+</div>
+{% endblock %}
