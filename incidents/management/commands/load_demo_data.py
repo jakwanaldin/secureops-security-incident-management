@@ -31,6 +31,7 @@ class Command(BaseCommand):
                 username__in=["employee1", "employee2", "analyst1", "admin1"])}
             analyst = users["analyst1"]
             employee1, employee2 = users["employee1"], users["employee2"]
+            admin = users["admin1"]
         except KeyError:
             raise CommandError("Run 'python manage.py create_demo_users' first.")
 
@@ -61,8 +62,8 @@ class Command(BaseCommand):
                                      reason="Investigating blocked outbound traffic.", requester=analyst)
         approved = AccessRequest.objects.create(
             resource="HR system", access_level="WRITE", reason="I joined the HR team this week.",
-            requester=employee2, status="APPROVED", reviewer=analyst,
+            requester=employee2, status="APPROVED", reviewer=admin,
             review_comment="Confirmed with the HR manager.", reviewed_at=timezone.now(),
         )
-        record(analyst, "ACCESS_REQUEST_APPROVED", approved, f"{approved.reference} for {employee2.username}")
+        record(admin, "ACCESS_REQUEST_APPROVED", approved, f"{approved.reference} for {employee2.username}")
         self.stdout.write(self.style.SUCCESS("Demo incidents and access requests loaded."))

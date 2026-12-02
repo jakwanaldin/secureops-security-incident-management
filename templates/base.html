@@ -26,6 +26,8 @@
       {% include "icons/plus.svg" %}<span>Report incident</span></a>
     <a class="side-link {% if ns == 'access_requests' %}active{% endif %}" href="{% url 'access_requests:list' %}">
       {% include "icons/key.svg" %}<span>Access requests</span></a>
+    <a class="side-link {% if ns == 'notifications' %}active{% endif %}" href="{% url 'notifications:list' %}">
+      {% include "icons/bell.svg" %}<span>Notifications</span>{% if unread_notifications %}<span class="count-badge" title="Unread notifications">{{ unread_notifications }}</span>{% endif %}</a>
 
     {% if user.is_app_admin %}
     <div class="nav-section">Administration</div>

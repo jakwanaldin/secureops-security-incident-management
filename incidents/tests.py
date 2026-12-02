@@ -331,3 +331,29 @@ class ActivityFeedTests(IncidentTestBase):
         self.assertNotIn("activity", self.client.get(reverse("dashboard:home")).context)
         self.login(self.admin)
         self.assertIn("activity", self.client.get(reverse("dashboard:home")).context)
+
+
+class DeniedAccessAuditTests(IncidentTestBase):
+    def test_idor_attempt_is_audited(self):
+        self.login(self.emp2)
+        self.client.get(reverse("incidents:detail", args=[self.incident.pk]))
+        entry = AuditLog.objects.get(action="IDOR_BLOCKED")
+        self.assertEqual(entry.actor_username, "employee2")
+        self.assertIn(self.incident.reference, entry.description)
+
+    def test_missing_incident_is_not_audited(self):
+        self.login(self.emp2)
+        self.client.get(reverse("incidents:detail", args=[9999]))
+        self.assertFalse(AuditLog.objects.filter(action="IDOR_BLOCKED").exists())
+
+    def test_role_denial_is_audited(self):
+        self.login(self.emp1)
+        self.client.get(reverse("audit:list"))
+        entry = AuditLog.objects.get(action="ACCESS_DENIED")
+        self.assertEqual(entry.actor_username, "employee1")
+        self.assertIn("/audit/", entry.description)
+
+    def test_analyst_delete_attempt_is_audited(self):
+        self.login(self.analyst)
+        self.client.post(reverse("incidents:delete", args=[self.incident.pk]))
+        self.assertTrue(AuditLog.objects.filter(action="ACCESS_DENIED", target_id=self.incident.pk).exists())

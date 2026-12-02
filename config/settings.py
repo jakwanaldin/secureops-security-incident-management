@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "incidents",
     "audit",
     "access_requests",
+    "notifications",
 ]
 
 MIDDLEWARE = [
@@ -64,6 +65,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "incidents.context_processors.unassigned_incidents",
+                "notifications.context_processors.unread_notifications",
             ],
         },
     },
@@ -168,3 +170,6 @@ LOGGING = {
         },
     },
 }
+
+EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = "SecureOps <no-reply@secureops.local>"

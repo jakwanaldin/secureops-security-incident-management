@@ -44,9 +44,8 @@ def home(request):
     if request.user.is_app_admin:
         context["activity"] = AuditLog.objects.all()[:6]
     if request.user.is_security_staff:
-        context["pending_queue"] = (
-            requests.filter(status=AccessRequest.Status.PENDING)
-            .exclude(requester=request.user)
-            .select_related("requester")[:5]
-        )
+        queue = requests.filter(status=AccessRequest.Status.PENDING).exclude(requester=request.user)
+        if not request.user.is_app_admin:
+            queue = queue.exclude(access_level=AccessRequest.AccessLevel.ADMIN)
+        context["pending_queue"] = queue.select_related("requester")[:5]
     return render(request, "dashboard/home.html", context)

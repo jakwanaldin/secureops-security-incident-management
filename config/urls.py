@@ -9,6 +9,7 @@ urlpatterns = [
     path("access-requests/", include("access_requests.urls")),
     path("users/", include("accounts.urls")),
     path("audit/", include("audit.urls")),
+    path("notifications/", include("notifications.urls")),
     path("django-admin/", admin.site.urls),
     path("", include("dashboard.urls")),
 ]

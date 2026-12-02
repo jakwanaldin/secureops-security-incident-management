@@ -4,6 +4,8 @@ from functools import wraps
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 
+from audit.models import record
+
 security_log = logging.getLogger("secureops.security")
 
 
@@ -19,6 +21,8 @@ def role_required(*allowed_roles):
                     request.user.role,
                     request.path,
                 )
+                record(request.user, "ACCESS_DENIED", None,
+                       f"{request.user.get_role_display()} tried to open {request.path}")
                 raise PermissionDenied
             return view_func(request, *args, **kwargs)
 

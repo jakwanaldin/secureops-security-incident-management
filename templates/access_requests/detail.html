@@ -36,7 +36,9 @@
       </form>
     </div>
     {% elif user.is_security_staff and is_own_request and req.is_pending %}
-    <div class="alert alert-warning">This is your own request, so another analyst or administrator has to review it (separation of duties).</div>
+    <div class="alert alert-warning">This is your own request, so someone else has to review it.</div>
+    {% elif user.is_analyst and req.is_pending %}
+    <div class="alert alert-info">Only an administrator can approve administrator access.</div>
     {% endif %}
   </div>
 

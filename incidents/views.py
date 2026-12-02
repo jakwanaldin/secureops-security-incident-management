@@ -1,13 +1,16 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts.permissions import security_staff_required
 from audit.models import AuditLog, record
+from notifications.models import notify
 
 from .access import get_incident_for_user, incidents_visible_to
 from .forms import IncidentFilterForm, IncidentNoteForm, IncidentReportForm, IncidentTriageForm
@@ -29,8 +32,12 @@ def incident_list(request):
         if data["unassigned"]:
             incidents = incidents.filter(assigned_to__isnull=True).exclude(status=Incident.Status.RESOLVED)
 
+    query = request.GET.copy()
+    query.pop("page", None)
     page = Paginator(incidents, 15).get_page(request.GET.get("page"))
-    return render(request, "incidents/list.html", {"page": page, "filter_form": filter_form})
+    return render(request, "incidents/list.html", {
+        "page": page, "filter_form": filter_form, "filter_query": query.urlencode(),
+    })
 
 
 @login_required
@@ -101,6 +108,7 @@ def detail_context(user, incident, note_form):
 def incident_edit(request, pk):
     incident = get_incident_for_user(request.user, pk)
     if not can_reporter_edit(request.user, incident):
+        record(request.user, "ACCESS_DENIED", incident, f"Tried to edit {incident.reference}")
         raise PermissionDenied
 
     form = IncidentReportForm(request.POST or None, instance=incident)
@@ -127,6 +135,7 @@ def incident_triage(request, pk):
                 old_text = getattr(old, "username", old) or "Unassigned"
                 new_text = getattr(new, "username", new) or "Unassigned"
                 record(request.user, f"INCIDENT_{field.upper()}_CHANGED", incident, f"{field}: {old_text} -> {new_text}")
+        notify_triage_changes(request.user, incident, before)
         messages.success(request, f"{incident.reference} updated.")
         return redirect("incidents:detail", pk=incident.pk)
     return render(request, "incidents/triage.html", {"form": form, "incident": incident})
@@ -137,6 +146,7 @@ def incident_triage(request, pk):
 def incident_delete(request, pk):
     incident = get_incident_for_user(request.user, pk)
     if not can_delete(request.user, incident):
+        record(request.user, "ACCESS_DENIED", incident, f"Tried to delete {incident.reference}")
         raise PermissionDenied
 
     if request.method == "POST":
@@ -146,6 +156,36 @@ def incident_delete(request, pk):
         messages.success(request, f"{reference} deleted.")
         return redirect("incidents:list")
     return render(request, "incidents/confirm_delete.html", {"incident": incident})
+
+
+def notify_triage_changes(actor, incident, before):
+    link = reverse("incidents:detail", args=[incident.pk])
+    assignee = incident.assigned_to
+    if assignee and assignee != before["assigned_to"] and assignee != actor:
+        notify([assignee], f"{actor.username} assigned {incident.reference} '{incident.title[:80]}' to you.", link)
+
+    resolved_now = incident.status == Incident.Status.RESOLVED and before["status"] != Incident.Status.RESOLVED
+    if resolved_now and incident.reporter != actor:
+        reporter = incident.reporter
+        message = f"Your incident {incident.reference} has been resolved."
+        if reporter.email:
+            message += " You will receive a formal email with the outcome shortly."
+            send_resolution_email(incident)
+        notify([reporter], message, link)
+
+
+def send_resolution_email(incident):
+    reporter = incident.reporter
+    body = (
+        f"Dear {reporter.get_full_name() or reporter.username},\n\n"
+        f"The security incident you reported has been resolved.\n\n"
+        f"Reference: {incident.reference}\n"
+        f"Title: {incident.title}\n"
+        f"Resolution: {incident.resolution_notes}\n\n"
+        f"If you notice anything else related to this incident, please report it in SecureOps.\n\n"
+        f"Kind regards,\nSecurity Operations Team"
+    )
+    send_mail(f"[SecureOps] {incident.reference} resolved", body, None, [reporter.email], fail_silently=True)
 
 
 def can_reporter_edit(user, incident):
