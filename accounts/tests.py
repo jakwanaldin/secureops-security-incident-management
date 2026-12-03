@@ -1,9 +1,14 @@
+from datetime import timedelta
+
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import User
+from audit.models import AuditLog
+
+from .models import FailedLogin, User
 from .permissions import admin_required, security_staff_required
 
 PASSWORD = "Correct-Horse-Battery-42"
@@ -162,3 +167,66 @@ class UserManagementTests(TestCase):
         self.employee.save()
         response = self.client.post(reverse("login"), {"username": "emp", "password": PASSWORD})
         self.assertContains(response, "Invalid username or password.")
+
+
+class LoginLockoutTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("alice", password=PASSWORD)
+        self.admin = User.objects.create_user("admin1", password=PASSWORD, role=User.Role.ADMIN)
+
+    def fail(self, times, username="alice"):
+        for _ in range(times):
+            self.client.post(reverse("login"), {"username": username, "password": "wrong-password"})
+
+    def login(self, username="alice"):
+        return self.client.post(reverse("login"), {"username": username, "password": PASSWORD})
+
+    def test_four_failures_do_not_lock(self):
+        self.fail(4)
+        self.assertRedirects(self.login(), reverse("dashboard:home"))
+
+    def test_five_failures_lock_even_with_correct_password(self):
+        self.fail(5)
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Too many failed attempts. Try again in 15 minutes.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_lockout_is_audited_once(self):
+        self.fail(7)
+        self.assertEqual(AuditLog.objects.filter(action="ACCOUNT_LOCKED").count(), 1)
+        self.assertIn("alice", AuditLog.objects.get(action="ACCOUNT_LOCKED").description)
+
+    def test_lock_expires(self):
+        self.fail(5)
+        FailedLogin.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+        self.assertRedirects(self.login(), reverse("dashboard:home"))
+
+    def test_success_resets_counter(self):
+        self.fail(4)
+        self.login()
+        self.client.post(reverse("logout"))
+        self.fail(4)
+        self.assertRedirects(self.login(), reverse("dashboard:home"))
+
+    def test_unknown_username_gets_same_lockout(self):
+        self.fail(5, username="ghost")
+        response = self.login(username="ghost")
+        self.assertContains(response, "Too many failed attempts.")
+
+    def test_admin_can_unlock(self):
+        self.fail(5)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("accounts:user_list")), "Locked")
+        self.client.post(reverse("accounts:user_unlock", args=[self.user.pk]))
+        self.assertTrue(AuditLog.objects.filter(action="ACCOUNT_UNLOCKED").exists())
+        self.client.logout()
+        self.assertRedirects(self.login(), reverse("dashboard:home"))
+
+    def test_employee_cannot_unlock(self):
+        self.fail(5)
+        other = User.objects.create_user("bob", password=PASSWORD)
+        self.client.force_login(other)
+        response = self.client.post(reverse("accounts:user_unlock", args=[self.user.pk]))
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(FailedLogin.objects.filter(username="alice").count(), 5)

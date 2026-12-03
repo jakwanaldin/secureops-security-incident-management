@@ -17,9 +17,18 @@
         <td><span class="person"><span class="avatar avatar-sm">{{ u.username|slice:":2" }}</span>{{ u.username }}</span></td>
         <td>{{ u.get_full_name|default:"-" }}</td>
         <td><span class="badge-soft role-{{ u.role|lower }}">{{ u.get_role_display }}</span></td>
-        <td>{% if u.is_active %}<span class="badge-soft rq-approved">Active</span>{% else %}<span class="badge-soft rq-rejected">Disabled</span>{% endif %}</td>
+        <td>{% if u.is_active %}<span class="badge-soft rq-approved">Active</span>{% else %}<span class="badge-soft rq-rejected">Disabled</span>{% endif %}
+          {% if u.locked %}<span class="badge-soft sev-critical">Locked</span>{% endif %}</td>
         <td class="text-muted small">{{ u.last_login|date:"d M Y H:i"|default:"Never" }}</td>
-        <td class="text-end"><a class="btn btn-sm btn-ghost" href="{% url 'accounts:user_edit' u.pk %}">Edit</a></td>
+        <td class="text-end">
+          {% if u.locked %}
+          <form method="post" action="{% url 'accounts:user_unlock' u.pk %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-ghost">Unlock</button>
+          </form>
+          {% endif %}
+          <a class="btn btn-sm btn-ghost" href="{% url 'accounts:user_edit' u.pk %}">Edit</a>
+        </td>
       </tr>
     {% endfor %}
     </tbody>

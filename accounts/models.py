@@ -33,3 +33,12 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+class FailedLogin(models.Model):
+    username = models.CharField(max_length=150, db_index=True)
+    ip_address = models.CharField(max_length=45)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

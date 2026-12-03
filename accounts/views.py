@@ -6,6 +6,7 @@ from django.views.decorators.http import require_http_methods
 from audit.models import record
 
 from .forms import AdminUserCreateForm, UserAccessForm
+from .lockout import clear_failures, is_locked
 from .models import User
 from .permissions import admin_required
 
@@ -14,7 +15,19 @@ from .permissions import admin_required
 def user_list(request):
     users = User.objects.order_by("username")
     page = Paginator(users, 20).get_page(request.GET.get("page"))
+    for u in page.object_list:
+        u.locked = is_locked(u.username)
     return render(request, "accounts/user_list.html", {"page": page})
+
+
+@admin_required
+@require_http_methods(["POST"])
+def user_unlock(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    clear_failures(target.username)
+    record(request.user, "ACCOUNT_UNLOCKED", target, f"{target.username} unlocked")
+    messages.success(request, f"{target.username} unlocked.")
+    return redirect("accounts:user_list")
 
 
 @admin_required
