@@ -87,7 +87,7 @@ There are 96 tests covering functional behaviour, access control (IDOR, role che
 
 ## Static analysis
 
-Bandit found no issues in the application code. The only findings are 8 low-severity test passwords. See [docs/bandit-report.html](docs/bandit-report.md).
+Bandit found no issues in the application code. The only findings are 8 low-severity test passwords. See [docs/bandit-report.html](docs/bandit-report.html).
 
 ## Project structure
 
