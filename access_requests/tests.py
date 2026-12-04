@@ -7,7 +7,7 @@ from notifications.models import Notification
 
 from .models import AccessRequest
 
-PASSWORD = "Correct-Horse-Battery-42"
+PASSWORD = "Test@Test@1234"
 
 
 class AccessRequestTests(TestCase):
