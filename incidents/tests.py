@@ -6,7 +6,7 @@ from audit.models import AuditLog
 
 from .models import Incident
 
-PASSWORD = "Correct-Horse-Battery-42"
+PASSWORD = "Test@Test@1234"
 
 
 class IncidentTestBase(TestCase):
