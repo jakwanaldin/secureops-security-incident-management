@@ -11,7 +11,7 @@ from audit.models import AuditLog
 from .models import FailedLogin, User
 from .permissions import admin_required, security_staff_required
 
-PASSWORD = "Correct-Horse-Battery-42"
+PASSWORD = "Test@Test@1234"
 
 
 class AuthenticationTests(TestCase):
