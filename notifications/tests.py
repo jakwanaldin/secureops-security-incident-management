@@ -5,7 +5,7 @@ from accounts.models import User
 
 from .models import Notification, notify
 
-PASSWORD = "Correct-Horse-Battery-42"
+PASSWORD = "Test@Test@1234"
 
 
 class NotificationTests(TestCase):
